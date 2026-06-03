@@ -1,4 +1,6 @@
 build
+install
+log
 FAST-LIO/Log/*.png
 FAST-LIO/Log/*.txt
 FAST-LIO/Log/*.csv

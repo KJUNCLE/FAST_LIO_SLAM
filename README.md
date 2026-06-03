@@ -1,57 +1,211 @@
-# FAST_LIO_SLAM
+# FAST_LIO_SLAM ROS2 Humble
 
-## News
--  ``Aug 2021``: The Livox-lidar tests and corresponding launch files will be uploaded soon. Currenty only Ouster lidar tutorial videos had been made. 
+This branch migrates `FAST_LIO_SLAM` to a ROS2 Humble colcon workspace for a
+Livox MID360 data flow:
 
-## What is FAST_LIO_SLAM?
-Integration of 
-1. [FAST-LIO2](https://github.com/hku-mars/FAST_LIO) (Odometry): A computationally efficient and robust LiDAR-inertial odometry (LIO) package
-2. [SC-PGO](https://github.com/gisbi-kim/SC-A-LOAM) (Loop detection and Pose-graph Optimization): [Scan Context](https://github.com/irapkaist/scancontext)-based Loop detection and GTSAM-based Pose-graph optimization
-
-## Features
-- An easy-to-use plug-and-play LiDAR SLAM 
-    - FAST-LIO2 and SC-PGO run separately (see below How to use? tab).
-    - SC-PGO takes odometry and lidar point cloud topics from the FAST-LIO2 node. 
-    - Finally, an optimized map is made within the SC-PGO node. 
-
-## How to use?
-- The below commands and the launch files are made for playing the [MulRan dataset](https://sites.google.com/view/mulran-pr/home), but applicable for livox lidars in the same way (you could easily make your own launch files).
-```
-    # terminal 1: run FAST-LIO2 
-    mkdir -p ~/catkin_fastlio_slam/src
-    cd ~/catkin_fastlio_slam/src
-    git clone https://github.com/gisbi-kim/FAST_LIO_SLAM.git
-    git clone https://github.com/Livox-SDK/livox_ros_driver
-    cd .. 
-    catkin_make
-    source devel/setup.bash
-    roslaunch fast_lio mapping_ouster64_mulran.launch # setting for MulRan dataset 
-
-    # open the other terminal tab: run SC-PGO
-    cd ~/catkin_fastlio_slam
-    source devel/setup.bash
-    roslaunch aloam_velodyne fastlio_ouster64.launch # setting for MulRan dataset 
-
-    # open the other terminal tab
-    # run file_player_mulran (for the details, refer here https://github.com/irapkaist/file_player_mulran)
+```text
+livox_ros_driver2 MID360 -> fast_lio -> alaserPGO
 ```
 
-## Utility
-- We support keyframe scan saver (as in .pcd) and provide a script reconstructs a point cloud map by merging the saved scans using the optimized poses. See [here](https://github.com/gisbi-kim/FAST_LIO_SLAM/blob/bf975560741c425f71811c864af5d35aa880c797/SC-PGO/utils/python/makeMergedMap.py#L7).
+The ROS1/catkin layout is not supported on this branch. The preserved ROS1
+source files are kept only as legacy references where they are not part of the
+current acceptance path.
 
-## Example results 
-- [Tutorial video 1](https://youtu.be/nu8j4yaBMnw) (using KAIST 03 sequence of [MulRan dataset](https://sites.google.com/view/mulran-pr/dataset))
-    - Example result captures 
-        <p align="center"><img src="docs/kaist03.png" width=700></p>
-    - [download the KAIST03 pcd map](https://www.dropbox.com/s/w599ozdg7h6215q/KAIST03.pcd?dl=0) made by FAST-LIO-SLAM, 500MB
-    
-- [Example Video 2](https://youtu.be/94mC05PesvQ) (Riverside 02 sequence of [MulRan dataset](https://sites.google.com/view/mulran-pr/dataset))
-    - Example result captures
-        <p align="center"><img src="docs/riverside02.png" width=700></p>
-    -  [download the Riverisde02 pcd map](https://www.dropbox.com/s/1aolth7ry4odxo4/Riverside02.pcd?dl=0) made by FAST-LIO-SLAM, 400MB
+## Workspace Layout
 
-## Acknowledgements 
-- Thanks for [FAST_LIO](https://github.com/hku-mars/FAST_LIO) authors.
-- You may have an interest in [this version of FAST-LIO + Loop closure](https://github.com/yanliang-wang/FAST_LIO_LC), implemented by [yanliang-wang](https://github.com/yanliang-wang)
+```text
+FAST_LIO_SLAM/
+  src/
+    FAST-LIO/     # ROS2 fast_lio package, LiDAR-inertial odometry
+    SC-PGO/       # ROS2 aloam_velodyne package, Scan Context PGO node
+```
 
+ROS2 package names:
 
+- `fast_lio`
+- `aloam_velodyne`
+
+## Dependencies
+
+Use the ROS2 Humble Docker/container environment for this repository.
+
+Required runtime/build dependencies:
+
+- ROS2 Humble desktop/base packages
+- `colcon`
+- `livox_ros_driver2`
+- `pcl_ros`, `pcl_conversions`
+- Eigen3, PCL, OpenCV
+- GTSAM development package
+
+On Ubuntu 22.04/Humble the non-Livox dependencies are typically installed with:
+
+```bash
+sudo apt update
+sudo apt install \
+  python3-colcon-common-extensions \
+  ros-humble-pcl-ros \
+  ros-humble-pcl-conversions \
+  libeigen3-dev \
+  libpcl-dev \
+  libopencv-dev \
+  libgtsam-dev
+```
+
+`livox_ros_driver2` must be available in the same ROS2 environment, either
+installed or built in the same/underlay workspace and sourced before running.
+The default MID360 input topics are:
+
+- LiDAR: `/livox/lidar`
+- IMU: `/livox/imu`
+
+## Build
+
+From the repository root inside the ROS2 Humble container:
+
+```bash
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install
+source install/setup.bash
+```
+
+Build outputs are ignored by git:
+
+- `build/`
+- `install/`
+- `log/`
+
+## Run
+
+Start `livox_ros_driver2` separately so it publishes MID360 `CustomMsg` and IMU
+topics, then start the SLAM pipeline.
+
+Full MID360 SLAM pipeline:
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 launch aloam_velodyne mid360_slam.launch.py
+```
+
+FAST-LIO only:
+
+```bash
+ros2 launch fast_lio mapping.launch.py config_file:=mid360.yaml
+```
+
+PGO only, when FAST-LIO is already running:
+
+```bash
+ros2 launch aloam_velodyne fastlio_mid360_pgo.launch.py
+```
+
+Disable RViz2 when running headless:
+
+```bash
+ros2 launch aloam_velodyne mid360_slam.launch.py rviz:=false
+```
+
+## Main Topics
+
+FAST-LIO subscribes:
+
+- `/livox/lidar` (`livox_ros_driver2/msg/CustomMsg`)
+- `/livox/imu` (`sensor_msgs/msg/Imu`)
+
+FAST-LIO publishes:
+
+- `/Odometry`
+- `/path`
+- `/cloud_registered`
+- `/cloud_registered_body`
+- `/cloud_registered_lidar`
+- `/Laser_map`
+
+`alaserPGO` subscribes by default:
+
+- `/cloud_registered_lidar`
+- `/Odometry`
+- `/gps/fix` only when GPS is enabled
+
+`alaserPGO` publishes:
+
+- `/aft_pgo_odom`
+- `/aft_pgo_path`
+- `/aft_pgo_map`
+- `/loop_scan_local`
+- `/loop_submap_local`
+
+Main frames:
+
+- `camera_init`
+- `body`
+- `aft_pgo`
+
+## MID360 Configuration
+
+The default configuration is `src/FAST-LIO/config/mid360.yaml`.
+
+Important defaults:
+
+- `common.lid_topic: /livox/lidar`
+- `common.imu_topic: /livox/imu`
+- `preprocess.lidar_type: 1`
+- `preprocess.scan_line: 4`
+- `publish.scan_bodyframe_pub_en: true`
+- `pcd_save.pcd_save_en: true`
+
+Check and calibrate the extrinsic parameters before field use:
+
+- `mapping.extrinsic_T`
+- `mapping.extrinsic_R`
+- `mapping.extrinsic_est_en`
+
+## Data And Map Saving
+
+FAST-LIO provides a `map_save` service and can save PCD files when
+`pcd_save.pcd_save_en` is enabled. PGO writes keyframe scans and trajectory text
+files under `save_directory`, which defaults to:
+
+```text
+/tmp/fast_lio_slam/
+```
+
+Override it from launch when needed:
+
+```bash
+ros2 launch aloam_velodyne mid360_slam.launch.py save_directory:=/tmp/my_slam_run/
+```
+
+## Verification
+
+Useful checks after building:
+
+```bash
+ros2 interface show livox_ros_driver2/msg/CustomMsg
+ros2 launch fast_lio mapping.launch.py config_file:=mid360.yaml rviz:=false
+ros2 launch aloam_velodyne fastlio_mid360_pgo.launch.py rviz:=false
+```
+
+With live MID360 data or a rosbag2 replay, confirm these topics publish:
+
+```bash
+ros2 topic hz /Odometry
+ros2 topic hz /cloud_registered_lidar
+ros2 topic hz /aft_pgo_odom
+ros2 topic hz /aft_pgo_path
+ros2 topic hz /aft_pgo_map
+```
+
+Use RViz2 with `mid360_slam.launch.py` to inspect FAST-LIO map/path, PGO
+map/path, and TF.
+
+## Migration Notes
+
+- Build system migrated from `catkin` to `ament_cmake`.
+- ROS APIs migrated from `roscpp`, `tf`, and ROS1 launch files to `rclcpp`,
+  `tf2_ros`, and Python ROS2 launch files.
+- FAST-LIO uses `livox_ros_driver2::msg::CustomMsg` for Livox MID360 input.
+- SC-PGO currently builds the PGO integration node `alaserPGO`; A-LOAM
+  odometry/mapping helper nodes remain as legacy source and are not installed as
+  part of this ROS2 Humble acceptance path.
